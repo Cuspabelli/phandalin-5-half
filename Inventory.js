@@ -238,7 +238,6 @@ function trashEsc(v){
     }));
     await upsertRows('containers',crows);
     await upsertRows('characters',hrows);
-    let removedCharacters = characterRows.filter(x=>x.);
     
     const hIds = new Set(hrows.map(x => x.id));
     const deletedCharacters = characterRows.filter(x => !hIds.has(x.id));
