@@ -105,7 +105,16 @@ function trashEsc(v){
   function stopSessionRefresh(){if(sessionRefreshTimer){clearInterval(sessionRefreshTimer);sessionRefreshTimer=null}}
   async function sb(path,opt={}){await ensureFreshSession(false);const run=()=>fetch(SUPABASE_URL+path,{...opt,headers:sbHeaders(opt.headers||{})});let r=await run();if(r.status===401||r.status===403){let body=await r.clone().text();if(/jwt|token|expired/i.test(body)){const refreshed=await ensureFreshSession(true);if(refreshed)r=await run()}}if(!r.ok){let t=await r.text();throw new Error(t||('Supabase '+r.status))}if(r.status===204)return null;let t=await r.text();return t?JSON.parse(t):null}
   function setSync(msg,state=''){if($('syncText'))$('syncText').textContent=msg;if($('syncDot'))$('syncDot').className='syncDot '+state}
-  function queueCloudSync(kind){if(!cloudReady)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncAll().catch(e=>{console.error(e);setSync('Sync error','bad')}),500)}
+  function queueCloudSync(kind)
+  {
+    if(!cloudReady)
+        return;
+    clearTimeout(syncTimer);
+    syncTimer=setTimeout(()=>syncAll().catch(e=>{
+        console.error(e);
+        setSync('Sync error','bad')
+    }),500)
+  }
   async function signIn(email,password){let r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password})});let data=await r.json();if(!r.ok)throw new Error(data.error_description||data.msg||data.error||'Sign in failed');cloudSession=data;localStorage.setItem(SB_SESSION_KEY,JSON.stringify(data));return data}
   async function refreshSession(){if(!cloudSession?.refresh_token)return false;let r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:cloudSession.refresh_token})});if(!r.ok)return false;let next=await r.json();cloudSession={...cloudSession,...next,user:next.user||cloudSession.user};localStorage.setItem(SB_SESSION_KEY,JSON.stringify(cloudSession));return true}
   async function loadMembership(){let rows=await sb('/rest/v1/campaign_members?select=campaign_id,role,display_name&user_id=eq.'+cloudSession.user.id);if(!rows?.length)throw new Error('This account is not a member of The Phandalin 5 1/2.');campaignId=rows[0].campaign_id;currentRole=rows[0].role;$('mode').value=currentRole==='dm'?'dm':'player';$('mode').disabled=true;updateBackupAccess()}
@@ -211,8 +220,49 @@ function trashEsc(v){
    return path
   }
   function cid(name){return containerRows.find(x=>x.name===name)?.id||null}function hid(name){return characterRows.find(x=>x.name===name)?.id||null}
-  async function upsertRows(table,rows){if(!rows.length)return;await sb('/rest/v1/'+table+'?on_conflict=id',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)})}
-  async function syncContainersCharacters(){if(currentRole!=='dm')return;let crows=containers.map((name,i)=>({id:containerRows.find(x=>x.name===name)?.id||crypto.randomUUID(),campaign_id:campaignId,name,sort_order:i}));let hrows=characters.map((name,i)=>({id:characterRows.find(x=>x.name===name)?.id||crypto.randomUUID(),campaign_id:campaignId,name,sort_order:i}));await upsertRows('containers',crows);await upsertRows('characters',hrows);containerRows=crows;characterRows=hrows}
+  async function upsertRows(table,rows)
+  {
+    if(!rows.length)
+        return;
+    await sb('/rest/v1/'+table+'?on_conflict=id',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)})
+  }
+  async function syncContainersCharacters()
+  {
+    if(currentRole!=='dm')
+        return;
+    let crows=containers.map((name,i)=>({
+        id:containerRows.find(x=>x.name===name)?.id||crypto.randomUUID(),campaign_id:campaignId,name,sort_order:i
+    }));
+    let hrows=characters.map((name,i)=>({
+        id:characterRows.find(x=>x.name===name)?.id||crypto.randomUUID(),campaign_id:campaignId,name,sort_order:i
+    }));
+    await upsertRows('containers',crows);
+    await upsertRows('characters',hrows);
+    let removedCharacters = characterRows.filter(x=>x.);
+    
+    const hIds = new Set(hrows.map(x => x.id));
+    const deletedCharacters = characterRows.filter(x => !hIds.has(x.id));
+    if (deletedCharacters.length) {
+        await sb(
+            '/rest/v1/characters?id=in.(' +
+            deletedCharacters.map(x => encodeURIComponent(x.id)).join(',') +
+            ')&campaign_id=eq.' + encodeURIComponent(campaignId),
+            { method: 'DELETE' }
+        );
+    }
+    const cIds = new Set(crows.map(x => x.id));
+    const deletedContainers = containerRows.filter(x => !cIds.has(x.id));
+    if (deletedContainers.length) {
+        await sb(
+            '/rest/v1/containers?id=in.(' +
+            deletedContainers.map(x => encodeURIComponent(x.id)).join(',') +
+            ')&campaign_id=eq.' + encodeURIComponent(campaignId),
+            { method: 'DELETE' }
+        );
+    }
+    containerRows=crows;
+    characterRows=hrows;
+  }
   async function syncItems(){
    let rows=[],pendingArtwork=[];
    for(let i=0;i<items.length;i++){
@@ -235,7 +285,26 @@ function trashEsc(v){
   }
   async function syncReference(){let all=[...campaignNotes.map(x=>({...x,_del:false})),...referenceTrash.map(x=>({...x,_del:true}))],rows=all.map((x,i)=>({id:x.id,campaign_id:campaignId,title:x.title||'Untitled',type:x.type||'General',body:x.text||'',related_locations:x.location||null,legacy_location_text:x.location||null,is_deleted:x._del,deleted_at:x._del?(x.deletedAt&&Date.parse(x.deletedAt)?new Date(x.deletedAt).toISOString():new Date().toISOString()):null,sort_order:i,updated_by:cloudSession.user.id}));await upsertRows('campaign_reference',rows)}
   async function syncSessions(){let all=[...sessionNotes.map(x=>({...x,_del:false})),...sessionTrash.map(x=>({...x,_del:true}))],rows=all.map((x,i)=>({id:/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(x.id)?x.id:crypto.randomUUID(),campaign_id:campaignId,session_number:+x.number||0,session_date:x.date||null,title:x.title||null,body:x.body||'',is_deleted:x._del,deleted_at:x._del?(x.deletedAt&&Date.parse(x.deletedAt)?new Date(x.deletedAt).toISOString():new Date().toISOString()):null,sort_order:i,updated_by:cloudSession.user.id}));rows.forEach((r,i)=>{all[i].id=r.id});sessionNotes=all.filter(x=>!x._del).map(({_del,...x})=>x);sessionTrash=all.filter(x=>x._del).map(({_del,...x})=>x);await upsertRows('session_notes',rows)}
-  async function syncAll(){if(!cloudReady||syncBusy)return;syncBusy=true;setSync('Syncing…');try{await syncContainersCharacters();await syncItems();await syncReference();await syncSessions();setSync(realtimeChannel?'Synced • Live':'Synced','ok');await updateVisibleFingerprint()}finally{syncBusy=false}}
+  async function syncAll()
+  {
+    if(!cloudReady||syncBusy)
+        return;
+    syncBusy=true;
+    setSync('Syncing…');
+    try
+    {
+        await syncContainersCharacters();
+        await syncItems();
+        await syncReference();
+        await syncSessions();
+        setSync(realtimeChannel?'Synced • Live':'Synced','ok');
+        await updateVisibleFingerprint()
+    }
+    finally
+    {
+        syncBusy=false
+    }
+  }
 
   function updateBackupAccess(){
    const b=$('campaignBackupBtn');if(!b)return;
@@ -394,7 +463,10 @@ function trashEsc(v){
   }
 
   function saveContainers(){queueCloudSync('containers')}
-  function saveCharacters(){queueCloudSync('characters')}
+  function saveCharacters()
+  {
+    queueCloudSync('characters')
+  }
 
   let sessionNotes=[];
   let collapsedSessions=JSON.parse(localStorage.getItem('shared-inventory-session-collapsed-v1')||'{}');
@@ -727,8 +799,72 @@ function updateItemLocationFields(){
 $('add').onclick=()=>{resetForm({location:'container',container:containers[0]||'',qty:1,identified:true});if($('mode').value==='player'&&$('location').value==='storage'){$('location').value='container';updateItemLocationFields();}$('editor').showModal()}
 $('cancel').onclick=()=>$('editor').close();$('closeView').onclick=()=>$('viewer').close();
 $('edit').onclick=()=>{let i=items.find(x=>x.id===selected);$('viewer').close();resetForm(i);$('editor').showModal()}
-$('playerRemove').onclick=()=>{let i=items.find(x=>x.id===selected);if(!i)return;let total=Math.max(1,+i.qty||1),removeQty=1;if(total>1){let raw=prompt('How many of “'+(i.name||'this item')+'” do you want to move to Used/Sold?\n\nAvailable: '+total,'1');if(raw===null)return;removeQty=parseInt(raw,10);if(!Number.isInteger(removeQty)||removeQty<1||removeQty>total){alert('Please enter a number from 1 to '+total+'.');return;}}else if(!confirm('Move “'+(i.name||'this item')+'” to Used/Sold?'))return;if(removeQty===total){items=items.map(x=>x.id===selected?{...x,location:'used',container:'',holder:''}:x);}else{let remaining={...i,qty:total-removeQty};let removed={...i,id:crypto.randomUUID(),qty:removeQty,location:'used',container:'',holder:''};items=items.map(x=>x.id===selected?remaining:x);items.push(removed);}save();$('viewer').close();tab='used';render()};
-$('delete').onclick=async()=>{let id=$('id').value;if(!id||currentRole!=='dm')return;if(!confirm('Delete this item?'))return;setSync('Deleting…');try{await sb('/rest/v1/items?id=eq.'+encodeURIComponent(id)+'&campaign_id=eq.'+encodeURIComponent(campaignId),{method:'DELETE'});items=items.filter(x=>x.id!==id);delete itemOrder[id];saveItemOrder();$('editor').close();render();setSync('Synced','ok')}catch(e){console.error(e);setSync('Delete failed','bad');alert('The item could not be permanently deleted. It has not been removed from the shared campaign.');try{await loadCloudData()}catch(loadErr){console.error(loadErr)}}}
+$('playerRemove').onclick=()=>{
+    let i=items.find(x=>x.id===selected);
+    if(!i)
+        return;
+    let total=Math.max(1,+i.qty||1),removeQty=1;
+    if(total>1)
+    {
+        let raw=prompt('How many of “'+(i.name||'this item')+'” do you want to move to Used/Sold?\n\nAvailable: '+total,'1');
+        if(raw===null)
+            return;
+        removeQty=parseInt(raw,10);
+        if(!Number.isInteger(removeQty)||removeQty<1||removeQty>total)
+        {
+            alert('Please enter a number from 1 to '+total+'.');
+            return;
+        }
+    }
+    else if(!confirm('Move “'+(i.name||'this item')+'” to Used/Sold?'))
+        return;
+    if(removeQty===total)
+    {
+        items=items.map(x=>x.id===selected?{...x,location:'used',container:'',holder:''}:x);
+    }
+    else
+    {
+        let remaining={...i,qty:total-removeQty};
+        let removed={...i,id:crypto.randomUUID(),qty:removeQty,location:'used',container:'',holder:''};
+        items=items.map(x=>x.id===selected?remaining:x);
+        items.push(removed);
+    }
+    save();
+    $('viewer').close();
+    tab='used';render()
+};
+$('delete').onclick=async()=>{
+    let id=$('id').value;
+    if(!id||currentRole!=='dm')
+        return;
+    if(!confirm('Delete this item?'))
+        return;
+    setSync('Deleting…');
+    try
+    {
+        await sb('/rest/v1/items?id=eq.'+encodeURIComponent(id)+'&campaign_id=eq.'+encodeURIComponent(campaignId),{method:'DELETE'});
+        items=items.filter(x=>x.id!==id);
+        delete itemOrder[id];
+        saveItemOrder();
+        $('editor').close();
+        render();
+        setSync('Synced','ok')
+    }
+    catch(e)
+    {
+        console.error(e);
+        setSync('Delete failed','bad');
+        alert('The item could not be permanently deleted. It has not been removed from the shared campaign.');
+        try
+        {
+            await loadCloudData()
+        }
+        catch(loadErr)
+        {
+            console.error(loadErr)
+        }
+    }
+}
 const fileToData=f=>new Promise(r=>{let rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f)});
 function updateImagePreview(){$('imagePreview').innerHTML=pendingImage?`<img src="${pendingImage}" alt="Item image preview">`:'Image preview will appear here'}
 $('chooseImage').onclick=()=>$('image').click();
@@ -767,7 +903,20 @@ $('manageCharacters').onclick=()=>{renderCharacters();$('characterManager').show
 $('closeCharacters').onclick=()=>$('characterManager').close();
 function renderCharacters(){
  $('characterList').innerHTML=characters.length?characters.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)"><strong>${esc(c)}</strong><button class="btn danger removeCharacter" data-name="${esc(c)}" type="button">Remove</button></div>`).join(''):'<div class="dmnote">No characters added yet.</div>';
- document.querySelectorAll('.removeCharacter').forEach(b=>b.onclick=()=>{let n=b.dataset.name;if(items.some(i=>i.location==='character'&&i.holder===n)){if(!confirm(n+' currently has items. Removing the character tab will not delete those items. Continue?'))return;}characters=characters.filter(c=>c!==n);saveCharacters();if(tab==='char:'+n)tab='party';renderCharacters();render()});
+ document.querySelectorAll('.removeCharacter').forEach(b=>b.onclick=()=>{
+    let n=b.dataset.name;
+    if(items.some(i=>i.location==='character'&&i.holder===n))
+    {
+        if(!confirm(n+' currently has items. Removing the character tab will not delete those items. Continue?'))
+        return;
+    }
+    characters=characters.filter(c=>c!==n);
+    saveCharacters();
+    if(tab==='char:'+n)
+        tab='party';
+    renderCharacters();
+    render()
+ });
 }
 $('addCharacter').onclick=()=>{let n=$('newCharacterName').value.trim();if(!n)return;if(characters.some(c=>c.toLowerCase()===n.toLowerCase())){alert('That character already exists.');return;}characters.push(n);characters.sort((a,b)=>a.localeCompare(b));saveCharacters();$('newCharacterName').value='';renderCharacters();render()};
 $('newCharacterName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addCharacter').click()}});
