@@ -3,7 +3,8 @@ const $id=id=>document.getElementById(id);
 let doc=null,ytext=null,quill=null,noteId=null,applyingRemote=false,seen=new Set(),snapshotTimer=null,pollTimer=null,lastRowId=0;
 const toB64=u8=>{
   let s='';
-  for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode(...u8.subarray(i,i+0x8000));
+  for(let i=0;i<u8.length;i+=0x8000)
+    s+=String.fromCharCode(...u8.subarray(i,i+0x8000));
   return btoa(s)
 };
 const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
