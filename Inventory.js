@@ -117,7 +117,16 @@ function trashEsc(v){
   }
   async function signIn(email,password){let r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password})});let data=await r.json();if(!r.ok)throw new Error(data.error_description||data.msg||data.error||'Sign in failed');cloudSession=data;localStorage.setItem(SB_SESSION_KEY,JSON.stringify(data));return data}
   async function refreshSession(){if(!cloudSession?.refresh_token)return false;let r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:cloudSession.refresh_token})});if(!r.ok)return false;let next=await r.json();cloudSession={...cloudSession,...next,user:next.user||cloudSession.user};localStorage.setItem(SB_SESSION_KEY,JSON.stringify(cloudSession));return true}
-  async function loadMembership(){let rows=await sb('/rest/v1/campaign_members?select=campaign_id,role,display_name&user_id=eq.'+cloudSession.user.id);if(!rows?.length)throw new Error('This account is not a member of The Phandalin 5 1/2.');campaignId=rows[0].campaign_id;currentRole=rows[0].role;$('mode').value=currentRole==='dm'?'dm':'player';$('mode').disabled=true;updateBackupAccess()}
+  async function loadMembership()
+  {
+    let rows=await sb('/rest/v1/campaign_members?select=campaign_id,role,display_name&user_id=eq.'+cloudSession.user.id);
+    if(!rows?.length)
+        throw new Error('This account is not a member of The Phandalin 5 1/2.');
+    campaignId=rows[0].campaign_id;
+    currentRole=rows[0].role;
+    updateBackupAccess()
+  }
+
   function scheduleRealtimeReload(){
    if(!cloudReady)return;
    clearTimeout(realtimeReloadTimer);
@@ -636,7 +645,7 @@ function viewNote(id){
   $('noteViewer').showModal()
 }
 function visible(i){
-  return $('mode').value==='dm'||i.location!=='storage'
+  return currentRole==='dm'||i.location!=='storage'
 }
 function filtered(){
   let q=$('search').value.toLowerCase(), c=$('category').value, o=$('owner').value;
@@ -653,20 +662,20 @@ function options(){
 }
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function render(){
- document.body.classList.toggle('dm-mode',$('mode').value==='dm');
+ document.body.classList.toggle('dm-mode',currentRole==='dm');
 
  $('containerTabs').innerHTML=containers.map(c=>`<button class="tab" data-tab="container:${esc(c)}"><span aria-hidden="true">▣</span> ${esc(c)}</button>`).join('');
- if(!$('editor').open)populateItemLocationTargets();$('location').querySelector('option[value="storage"]').hidden=$('mode').value!=='dm';
+ if(!$('editor').open)populateItemLocationTargets();$('location').querySelector('option[value="storage"]').hidden=currentRole!=='dm';
  $('treasuryLocation').innerHTML=containers.map(c=>`<option value="container:${esc(c)}">${esc(c)}</option>`).join('')+characters.map(c=>`<option value="character:${esc(c)}">${esc(c)}</option>`).join('');
  if(tab==='party') tab='container:'+(containers[0]||'Party');
  $('characterTabs').innerHTML=characters.map(c=>`<button class="tab" data-tab="char:${esc(c)}"><span aria-hidden="true">♙</span> ${esc(c)}</button>`).join('');if(!$('editor').open)populateItemLocationTargets();
  document.querySelectorAll('.dmOnly').forEach(x=>{
-   const hide=$('mode').value!=='dm';
+   const hide=currentRole!=='dm';
    x.classList.toggle('hidden',hide);
    if(hide) x.style.setProperty('display','none','important');
    else x.style.removeProperty('display');
- }); document.querySelectorAll('.playerOnly').forEach(x=>x.classList.toggle('hidden',$('mode').value!=='player')); $('add').classList.remove('hidden');
- if($('mode').value!=='dm'&&tab==='storage') tab='container:'+(containers[0]||'Party');
+ }); document.querySelectorAll('.playerOnly').forEach(x=>x.classList.toggle('hidden',currentRole!=='player')); $('add').classList.remove('hidden');
+ if(currentRole!=='dm'&&tab==='storage') tab='container:'+(containers[0]||'Party');
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
  options(); let a=filtered(); $('grid').classList.toggle('listview',inventoryView==='list'); $('grid').classList.toggle('compactview',inventoryView==='compact'); $('imageView').classList.toggle('active',inventoryView==='image'); $('listView').classList.toggle('active',inventoryView==='list'); $('compactView').classList.toggle('active',inventoryView==='compact');
 
@@ -748,7 +757,7 @@ function reorderDisplayedItems(fromId,toId,displayed){
 }
 function resetForm(i={}){
  itemEditBase=i.id?cloneEditBase(i):null;itemLocationTouched=false;
- $('id').value=i.id||'';$('name').value=i.name||'';$('cat').value=i.category||'';$('qty').value=i.qty??1;$('location').value=i.location||'container';populateItemLocationTargets(i.container||containers[0]||'',i.holder||'');$('itemContainer').value=i.container||containers[0]||'';$('holder').value=i.holder||'';updateItemLocationFields();$('rarity').value=i.rarity||'';$('notes').value=i.notes||'';$('identified').checked=i.identified!==false;$('image').value='';pendingImage=i.image||'';$('imageStatus').textContent=pendingImage?'Current image loaded':'No image selected';$('pasteImage').textContent=pendingImage?'Image loaded — paste another to replace it':'Click here, then paste an image (Ctrl/Cmd+V)';updateImagePreview();$('delete').classList.toggle('hidden',!i.id||$('mode').value!=='dm');$('formTitle').textContent=i.id?'Edit Item':'Add Item';
+ $('id').value=i.id||'';$('name').value=i.name||'';$('cat').value=i.category||'';$('qty').value=i.qty??1;$('location').value=i.location||'container';populateItemLocationTargets(i.container||containers[0]||'',i.holder||'');$('itemContainer').value=i.container||containers[0]||'';$('holder').value=i.holder||'';updateItemLocationFields();$('rarity').value=i.rarity||'';$('notes').value=i.notes||'';$('identified').checked=i.identified!==false;$('image').value='';pendingImage=i.image||'';$('imageStatus').textContent=pendingImage?'Current image loaded':'No image selected';$('pasteImage').textContent=pendingImage?'Image loaded — paste another to replace it':'Click here, then paste an image (Ctrl/Cmd+V)';updateImagePreview();$('delete').classList.toggle('hidden',!i.id||currentRole!=='dm');$('formTitle').textContent=i.id?'Edit Item':'Add Item';
 }
 function populateItemViewer(id,openDialog=false){let i=items.find(x=>x.id===id);if(!i)return false;selected=id;if(i.kind==='treasury'){
  $('vimage').classList.remove('hidden');
@@ -766,7 +775,7 @@ function populateItemViewer(id,openDialog=false){let i=items.find(x=>x.id===id);
    : '<div class="openedTreasuryEmpty">No jewels or valuables listed.</div>';
  if(i.valuables)$('vnotes').querySelector('.openedTreasuryValuables').textContent=i.valuables;
  if(openDialog&&!$('viewer').open)$('viewer').showModal();return true;
-}$('editTreasury').classList.add('hidden');$('edit').classList.remove('hidden');$('playerRemove').classList.toggle('hidden',$('mode').value!=='player'||i.location==='used');$('vname').textContent=i.name;$('vmeta').textContent=[i.category,i.rarity,i.location==='character'?i.holder:i.location==='container'?(i.container||'Container'):i.location==='used'?'Used/Sold':'DM Storage','Qty '+i.qty].filter(Boolean).join(' • ');$('vimage').innerHTML=i.image?`<img class="fullItemImage" src="${i.image}" alt="${esc(i.name)}">`:'';$('vimage').classList.toggle('hidden',!i.image);$('vnotes').textContent=($('mode').value==='player'&&!i.identified)?'This item has not been identified yet.':(i.notes||'No notes.');if(openDialog&&!$('viewer').open)$('viewer').showModal();return true}
+}$('editTreasury').classList.add('hidden');$('edit').classList.remove('hidden');$('playerRemove').classList.toggle('hidden',currentRole!=='player'||i.location==='used');$('vname').textContent=i.name;$('vmeta').textContent=[i.category,i.rarity,i.location==='character'?i.holder:i.location==='container'?(i.container||'Container'):i.location==='used'?'Used/Sold':'DM Storage','Qty '+i.qty].filter(Boolean).join(' • ');$('vimage').innerHTML=i.image?`<img class="fullItemImage" src="${i.image}" alt="${esc(i.name)}">`:'';$('vimage').classList.toggle('hidden',!i.image);$('vnotes').textContent=(currentRole==='player'&&!i.identified)?'This item has not been identified yet.':(i.notes||'No notes.');if(openDialog&&!$('viewer').open)$('viewer').showModal();return true}
 function view(id){populateItemViewer(id,true)}
 function refreshOpenItemViewer(){
  if(!$('viewer').open||!selected)return;
@@ -775,7 +784,7 @@ function refreshOpenItemViewer(){
  populateItemViewer(selected,false);
 }
 
-function resetTreasury(i={}){treasuryEditBase=i.id?cloneEditBase(i):null;$('treasuryId').value=i.id||'';$('treasuryName').value=i.name||'Funds & Valuables';$('treasuryPP').value=i.pp||0;$('treasuryGP').value=i.gp||0;$('treasurySP').value=i.sp||0;$('treasuryCP').value=i.cp||0;$('treasuryValuables').value=i.valuables||'';$('deleteTreasury').classList.toggle('hidden',!i.id||$('mode').value!=='dm');$('treasuryTitle').textContent=i.id?'Edit Treasury':'Add Treasury';let loc=i.location==='container'?'container:'+(i.container||''):i.location==='character'?'character:'+(i.holder||''):'';if(loc&&[...$('treasuryLocation').options].some(o=>o.value===loc))$('treasuryLocation').value=loc;else if(tab.startsWith('container:'))$('treasuryLocation').value=tab;else if(tab.startsWith('char:'))$('treasuryLocation').value='character:'+tab.slice(5)}
+function resetTreasury(i={}){treasuryEditBase=i.id?cloneEditBase(i):null;$('treasuryId').value=i.id||'';$('treasuryName').value=i.name||'Funds & Valuables';$('treasuryPP').value=i.pp||0;$('treasuryGP').value=i.gp||0;$('treasurySP').value=i.sp||0;$('treasuryCP').value=i.cp||0;$('treasuryValuables').value=i.valuables||'';$('deleteTreasury').classList.toggle('hidden',!i.id||currentRole!=='dm');$('treasuryTitle').textContent=i.id?'Edit Treasury':'Add Treasury';let loc=i.location==='container'?'container:'+(i.container||''):i.location==='character'?'character:'+(i.holder||''):'';if(loc&&[...$('treasuryLocation').options].some(o=>o.value===loc))$('treasuryLocation').value=loc;else if(tab.startsWith('container:'))$('treasuryLocation').value=tab;else if(tab.startsWith('char:'))$('treasuryLocation').value='character:'+tab.slice(5)}
 $('addTreasury').onclick=()=>{resetTreasury();$('treasuryEditor').showModal()};$('cancelTreasury').onclick=()=>$('treasuryEditor').close();$('editTreasury').onclick=()=>{let i=items.find(x=>x.id===selected);$('viewer').close();resetTreasury(i);$('treasuryEditor').showModal()};$('treasuryForm').onsubmit=async e=>{e.preventDefault();try{let id=$('treasuryId').value;if(id&&treasuryEditBase)await refreshIfRevisionChanged('items',id,treasuryEditBase.revision);let latest=items.find(x=>x.id===id),lv=$('treasuryLocation').value,isChar=lv.startsWith('character:'),mine={id:latest?.id||crypto.randomUUID(),createdAt:latest?.createdAt||nowISO(),updatedAt:nowISO(),revision:(latest?.revision||0)+1,kind:'treasury',name:$('treasuryName').value.trim()||'Funds & Valuables',pp:Math.max(0,+$('treasuryPP').value||0),gp:Math.max(0,+$('treasuryGP').value||0),sp:Math.max(0,+$('treasurySP').value||0),cp:Math.max(0,+$('treasuryCP').value||0),valuables:$('treasuryValuables').value.trim(),location:isChar?'character':'container',holder:isChar?lv.slice(10):'',container:isChar?'':lv.slice(10),category:'',rarity:'',notes:'',qty:0,identified:true,image:latest?.image||'',imagePath:latest?.imagePath||''};let obj=mine;if(id&&treasuryEditBase&&latest&&latest.revision!==treasuryEditBase.revision){const fields=['name','pp','gp','sp','cp','valuables','location','holder','container'],labels={name:'Name',pp:'Platinum',gp:'Gold',sp:'Silver',cp:'Copper',valuables:'Jewels & Valuables',location:'Location',holder:'Character',container:'Container'};const yours=fieldChanges(treasuryEditBase,mine,fields),theirs=fieldChanges(treasuryEditBase,latest,fields),overlap=yours.filter(f=>theirs.includes(f)&&!sameVal(mine[f],latest[f]));if(overlap.length){const choice=await askConflict(treasuryEditBase,latest,mine,fields,labels);if(choice==='cancel')return;obj=choice==='merge'?mergeEdits(treasuryEditBase,latest,mine,fields):{...latest,...mine}}else obj=mergeEdits(treasuryEditBase,latest,mine,fields);obj.updatedAt=nowISO();obj.revision=(latest.revision||0)+1}items=latest?items.map(x=>x.id===obj.id?obj:x):[...items,obj];save();$('treasuryEditor').close();render()}catch(err){console.error(err);alert('The Treasury could not be saved. '+(err?.message||err))}};$('deleteTreasury').onclick=async()=>{let id=$('treasuryId').value;if(!id||currentRole!=='dm')return;if(!confirm('Delete this Treasury?'))return;setSync('Deleting…');try{await sb('/rest/v1/items?id=eq.'+encodeURIComponent(id)+'&campaign_id=eq.'+encodeURIComponent(campaignId),{method:'DELETE'});items=items.filter(x=>x.id!==id);delete itemOrder[id];saveItemOrder();$('treasuryEditor').close();render();setSync('Synced','ok')}catch(e){console.error(e);setSync('Delete failed','bad');alert('The Treasury could not be permanently deleted. It has not been removed from the shared campaign.');try{await loadCloudData()}catch(loadErr){console.error(loadErr)}}};
 function populateItemLocationTargets(containerValue='',holderValue=''){
  const c=$('itemContainer'),h=$('holder');
@@ -795,7 +804,7 @@ function updateItemLocationFields(){
  if(loc==='container'&&!$('itemContainer').value&&containers.length)$('itemContainer').value=containers[0];
  if(loc==='character'&&!$('holder').value&&characters.length)$('holder').value=characters[0];
 }$('location').onchange=()=>{itemLocationTouched=true;updateItemLocationFields()};$('itemContainer').onchange=()=>{itemLocationTouched=true};$('holder').onchange=()=>{itemLocationTouched=true};
-$('add').onclick=()=>{resetForm({location:'container',container:containers[0]||'',qty:1,identified:true});if($('mode').value==='player'&&$('location').value==='storage'){$('location').value='container';updateItemLocationFields();}$('editor').showModal()}
+$('add').onclick=()=>{resetForm({location:'container',container:containers[0]||'',qty:1,identified:true});if(currentRole==='player'&&$('location').value==='storage'){$('location').value='container';updateItemLocationFields();}$('editor').showModal()}
 $('cancel').onclick=()=>$('editor').close();$('closeView').onclick=()=>$('viewer').close();
 $('edit').onclick=()=>{let i=items.find(x=>x.id===selected);$('viewer').close();resetForm(i);$('editor').showModal()}
 $('playerRemove').onclick=()=>{
@@ -951,7 +960,7 @@ $('noteText').addEventListener('keyup',rememberNoteSelection);$('noteText').addE
 for(const [id,cmd] of [['noteBold','bold'],['noteItalic','italic'],['noteUnderline','underline'],['noteBullet','insertUnorderedList']]){$(id).onmousedown=e=>e.preventDefault();$(id).onclick=()=>noteCommand(cmd)}
 $('imageView').onclick=()=>{inventoryView='image';localStorage.setItem('shared-inventory-view-v1',inventoryView);render()};
 $('listView').onclick=()=>{inventoryView='list';localStorage.setItem('shared-inventory-view-v1',inventoryView);render()}; $('compactView').onclick=()=>{inventoryView='compact';localStorage.setItem('shared-inventory-view-v1',inventoryView);render()};
-['search','category','owner','mode'].forEach(id=>$(id).oninput=render);
+['search','category','owner'].forEach(id=>$(id).oninput=render);
 
 $('campaignBackupBtn').onclick=()=>{if(currentRole==='dm')$('backupDialog').showModal()};
 $('backupClose').onclick=()=>$('backupDialog').close();

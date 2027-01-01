@@ -404,10 +404,6 @@ dialog::backdrop{
   align-items:center;
   gap:8px
 }
-.mode select{
-  padding:7px;
-  border-radius:8px
-}
 @media(max-width:650px){
   main{
     padding:12px
@@ -964,11 +960,6 @@ body>div.shell>div[style*="position:fixed"], .shell>div[style*="position:fixed"]
   .mode span{
     font-size:13px!important
   }
-  .mode select{
-    padding:6px 8px!important;
-    font-size:14px!important;
-    max-width:105px!important
-  }
 }
 /* v29 Session Notes */.sessionHeadingRow{
   display:flex;
@@ -1461,11 +1452,6 @@ header{
 }
 .mode{
   color:#e9edef!important
-}
-.mode select{
-  background:#f9f6ef!important;
-  color:#172435!important;
-  border-color:#c9b98f!important
 }
 main.page{
   background:var(--paper)!important
